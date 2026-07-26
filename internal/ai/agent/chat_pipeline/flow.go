@@ -21,11 +21,12 @@ func newReactAgentLambda(ctx context.Context) (lba *compose.Lambda, err error) {
 	//if err != nil {
 	//	return nil, err
 	//}
-	mcpTool, err := tools.GetLogMcpTool()
-	if err != nil {
-		return nil, err
-	}
-	config.ToolsConfig.Tools = mcpTool
+	// MCP 服务暂未启用，取消注释以启用
+	// mcpTool, err := tools.GetLogMcpTool()
+	// if err != nil {
+	// 	return nil, err
+	// }
+	// config.ToolsConfig.Tools = mcpTool
 	config.ToolsConfig.Tools = append(config.ToolsConfig.Tools, tools.NewPrometheusAlertsQueryTool())
 	config.ToolsConfig.Tools = append(config.ToolsConfig.Tools, tools.NewMysqlCrudTool())
 	config.ToolsConfig.Tools = append(config.ToolsConfig.Tools, tools.NewGetCurrentTimeTool())
