@@ -13,6 +13,7 @@ func BuildChatAgent(ctx context.Context) (r compose.Runnable[*UserMessage, *sche
 		ChatTemplate    = "ChatTemplate"
 		ReactAgent      = "ReactAgent"
 		MilvusRetriever = "MilvusRetriever"
+		RerankNode      = "RerankNode"
 		InputToChat     = "InputToChat"
 	)
 	g := compose.NewGraph[*UserMessage, *schema.Message]()
@@ -34,11 +35,15 @@ func BuildChatAgent(ctx context.Context) (r compose.Runnable[*UserMessage, *sche
 	// 注意下面的 output key 设置，把查询出来的设置为了documents，匹配 ChatTemplate 里面说prompt
 	_ = g.AddRetrieverNode(MilvusRetriever, milvusRetrieverKeyOfRetriever, compose.WithOutputKey("documents"))
 	_ = g.AddLambdaNode(InputToChat, compose.InvokableLambdaWithOption(newInputToChatLambda), compose.WithNodeName("UserMessageToChat"))
+	// Rerank 节点：接收检索结果 + 用户查询，重排后输出
+	_ = g.AddLambdaNode(RerankNode, compose.InvokableLambdaWithOption(newRerankLambda), compose.WithOutputKey("documents"), compose.WithNodeName("RerankNode"))
 	_ = g.AddEdge(compose.START, InputToRag)
 	_ = g.AddEdge(compose.START, InputToChat)
 	_ = g.AddEdge(ReactAgent, compose.END)
 	_ = g.AddEdge(InputToRag, MilvusRetriever)
-	_ = g.AddEdge(MilvusRetriever, ChatTemplate)
+	_ = g.AddEdge(InputToRag, RerankNode)
+	_ = g.AddEdge(MilvusRetriever, RerankNode)
+	_ = g.AddEdge(RerankNode, ChatTemplate)
 	_ = g.AddEdge(InputToChat, ChatTemplate)
 	_ = g.AddEdge(ChatTemplate, ReactAgent)
 	r, err = g.Compile(ctx, compose.WithGraphName("ChatAgent"), compose.WithNodeTriggerMode(compose.AllPredecessor))
