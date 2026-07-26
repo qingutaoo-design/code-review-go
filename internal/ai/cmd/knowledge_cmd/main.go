@@ -50,7 +50,7 @@ func main() {
 			return err
 		}
 		// 查询所有metadata中_source一样的数据并删除
-		expr := fmt.Sprintf(`metadata["_source"] == "%s"`, docs[0].MetaData["_source"])
+		expr := fmt.Sprintf(`metadata["_source"] == "%s"`, strings.ReplaceAll(docs[0].MetaData["_source"].(string), `\`, `\\`))
 		queryResult, err := cli.Query(ctx, common.MilvusCollectionName, []string{}, expr, []string{"id"})
 		if err != nil {
 			return err

@@ -107,7 +107,7 @@ func buildIntoIndex(ctx context.Context, path string) error {
 	if err != nil {
 		return err
 	}
-	expr := fmt.Sprintf(`metadata["_source"] == "%s"`, docs[0].MetaData["_source"])
+	expr := fmt.Sprintf(`metadata["_source"] == "%s"`, strings.ReplaceAll(docs[0].MetaData["_source"].(string), `\`, `\\`))
 	queryResult, err := cli.Query(ctx, common.MilvusCollectionName, []string{}, expr, []string{"id"})
 	if err != nil {
 		return err
