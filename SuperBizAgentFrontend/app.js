@@ -15,6 +15,7 @@ class SuperBizAgentApp {
         this.initMarkdown();
         this.checkAndSetCentered();
         this.renderChatHistory();
+        window.app = this;
     }
 
     // 初始化Markdown配置
@@ -105,10 +106,12 @@ class SuperBizAgentApp {
         this.toolsBtn = document.getElementById('toolsBtn');
         this.toolsMenu = document.getElementById('toolsMenu');
         this.uploadFileItem = document.getElementById('uploadFileItem');
+        this.codeReviewUploadItem = document.getElementById('codeReviewUploadItem');
         this.modeSelectorBtn = document.getElementById('modeSelectorBtn');
         this.modeDropdown = document.getElementById('modeDropdown');
         this.currentModeText = document.getElementById('currentModeText');
         this.fileInput = document.getElementById('fileInput');
+        this.codeFileInput = document.getElementById('codeFileInput');
         
         // 聊天区域元素
         this.chatMessages = document.getElementById('chatMessages');
@@ -191,6 +194,16 @@ class SuperBizAgentApp {
             });
         }
         
+        // 代码审查上传
+        if (this.codeReviewUploadItem) {
+            this.codeReviewUploadItem.addEventListener('click', () => {
+                if (this.codeFileInput) {
+                    this.codeFileInput.click();
+                }
+                this.closeToolsMenu();
+            });
+        }
+        
         // 点击外部关闭工具菜单
         document.addEventListener('click', (e) => {
             if (this.toolsBtn && this.toolsMenu && 
@@ -202,6 +215,10 @@ class SuperBizAgentApp {
         
         if (this.fileInput) {
             this.fileInput.addEventListener('change', (e) => this.handleFileSelect(e));
+        }
+        
+        if (this.codeFileInput) {
+            this.codeFileInput.addEventListener('change', (e) => this.handleCodeFileSelect(e));
         }
     }
 
@@ -986,6 +1003,20 @@ class SuperBizAgentApp {
         }
     }
 
+    // 处理代码文件选择
+    handleCodeFileSelect(event) {
+        const file = event.target.files[0];
+        if (file) {
+            const fileName = file.name.toLowerCase();
+            if (!fileName.endsWith('.go')) {
+                this.showNotification('只支持上传 .go 文件进行代码审查', 'error');
+                this.codeFileInput.value = '';
+                return;
+            }
+            this.uploadCodeFile(file);
+        }
+    }
+
     // 验证文件类型
     validateFileType(file) {
         const fileName = file.name.toLowerCase();
@@ -1059,6 +1090,98 @@ class SuperBizAgentApp {
         const sizes = ['Bytes', 'KB', 'MB', 'GB'];
         const i = Math.floor(Math.log(bytes) / Math.log(k));
         return Math.round(bytes / Math.pow(k, i) * 100) / 100 + ' ' + sizes[i];
+    }
+
+    // 上传代码文件并触发审查
+    async uploadCodeFile(file) {
+        this.isStreaming = true;
+        this.updateUI();
+        this.showUploadOverlay(true, file.name);
+        try {
+            const formData = new FormData();
+            formData.append('file', file);
+            const uploadResp = await fetch(this.apiBaseUrl + '/code_review_upload', { method: 'POST', body: formData });
+            if (!uploadResp.ok) throw new Error('上传失败: ' + uploadResp.status);
+            const uploadData = await uploadResp.json();
+            if (uploadData.message !== 'OK' || !uploadData.data) throw new Error(uploadData.message || '上传失败');
+            const filePath = uploadData.data.filePath;
+            this.showUploadOverlay(false);
+            this.newChat();
+            const loadingMsg = this.addLoadingMessage('代码审查分析中...');
+            this.isStreaming = true;
+            this.updateUI();
+            const reviewResp = await fetch(this.apiBaseUrl + '/code_review', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ session: this.sessionId, file: filePath })
+            });
+            if (!reviewResp.ok) throw new Error('审查失败: ' + reviewResp.status);
+            const reviewData = await reviewResp.json();
+            if (reviewData.message === 'OK' && reviewData.data) {
+                this.updateReviewMessage(loadingMsg, reviewData.data);
+            } else {
+                throw new Error(reviewData.message || '审查失败');
+            }
+        } catch (error) {
+            console.error('代码审查失败:', error);
+            this.showNotification('代码审查失败: ' + error.message, 'error');
+        } finally {
+            this.codeFileInput.value = '';
+            this.isStreaming = false;
+            this.showUploadOverlay(false);
+            this.updateUI();
+        }
+    }
+
+    // 更新审查结果消息
+    updateReviewMessage(messageElement, review) {
+        if (!messageElement) return;
+        messageElement.classList.add('review-message');
+        const wrapper = messageElement.querySelector('.message-content-wrapper');
+        if (!wrapper) return;
+        const contentDiv = wrapper.querySelector('.message-content');
+        if (!contentDiv) return;
+        contentDiv.classList.remove('loading-message-content');
+        contentDiv.textContent = '';
+        let html = '<div class="review-report">';
+        html += '<div class="review-header">代码审查报告</div>';
+        if (review.status === 'pending_approval') {
+            html += '<div class="review-status-badge pending">⏳ 待确认</div>';
+        }
+        html += '<div class="review-body">' + this.renderMarkdown(review.summary || review.detail) + '</div>';
+        html += '</div>';
+        if (review.status === 'pending_approval') {
+            const sid = this.sessionId;
+            html += '<div class="review-hitl-bar">';
+            html += '<button class="hitl-btn approve" onclick="window.app.confirmReview(\'' + sid + '\', true)">✓ 确认审查</button>';
+            html += '<button class="hitl-btn reject" onclick="window.app.confirmReview(\'' + sid + '\', false)">✗ 拒绝</button>';
+            html += '</div>';
+        }
+        contentDiv.innerHTML = html;
+        this.highlightCodeBlocks(contentDiv);
+        this.currentChatHistory.push({ type: 'assistant', content: review.detail || review.summary, timestamp: new Date().toISOString() });
+        this.scrollToBottom();
+    }
+
+    // 审查结果确认/拒绝
+    confirmReview(sessionId, approve) {
+        const self = this;
+        (async () => {
+            try {
+                const reason = approve ? '' : (prompt('请输入拒绝理由（可选）:') || '');
+                const resp = await fetch(self.apiBaseUrl + '/review_confirm', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ session: sessionId, approve, reason })
+                });
+                if (!resp.ok) throw new Error('确认失败');
+                const data = await resp.json();
+                self.showNotification(data.data?.message || '操作成功', approve ? 'success' : 'info');
+                self.newChat();
+            } catch (e) {
+                self.showNotification('操作失败: ' + e.message, 'error');
+            }
+        })();
     }
 
     // 发送智能运维请求
