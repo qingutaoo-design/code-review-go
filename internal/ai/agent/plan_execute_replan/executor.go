@@ -7,16 +7,18 @@ import (
 
 	"github.com/cloudwego/eino/adk"
 	"github.com/cloudwego/eino/adk/prebuilt/planexecute"
+	"github.com/cloudwego/eino/components/tool"
 	"github.com/cloudwego/eino/compose"
 )
 
 func NewExecutor(ctx context.Context) (adk.Agent, error) {
-	// log
-	mcpTool, err := tools.GetLogMcpTool()
-	if err != nil {
-		return nil, err
-	}
-	toolList := mcpTool
+	// MCP 服务暂未启用，取消注释以启用
+	// mcpTool, err := tools.GetLogMcpTool()
+	// if err != nil {
+	//	return nil, err
+	// }
+	// toolList := mcpTool
+	var toolList []tool.BaseTool // 不使用 MCP 时的空工具列表
 	// alerts
 	toolList = append(toolList, tools.NewPrometheusAlertsQueryTool())
 	// file
