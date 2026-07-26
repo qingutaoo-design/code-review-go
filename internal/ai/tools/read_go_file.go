@@ -1,11 +1,14 @@
 package tools
 
 import (
+	"SuperBizAgent/utility/common"
 	"context"
 	"encoding/json"
 	"fmt"
 	"log"
 	"os"
+	"path/filepath"
+	"strings"
 
 	"github.com/cloudwego/eino/components/tool"
 	"github.com/cloudwego/eino/components/tool/utils"
@@ -31,7 +34,46 @@ func NewReadGoFileTool() tool.InvokableTool {
 		func(ctx context.Context, input *ReadGoFileInput, opts ...tool.Option) (output string, err error) {
 			log.Printf("Reading Go file: %s", input.FilePath)
 
-			content, err := os.ReadFile(input.FilePath)
+			// Path traversal protection: only allow files under review_src directory
+			absPath, err := filepath.Abs(input.FilePath)
+			if err != nil {
+				errOutput := ReadGoFileOutput{
+					Success: false,
+					Error:   fmt.Sprintf("invalid file path: %v", err),
+				}
+				jsonBytes, _ := json.MarshalIndent(errOutput, "", "  ")
+				return string(jsonBytes), nil
+			}
+
+			reviewDir, err := filepath.Abs(filepath.Join(common.FileDir, "review_src"))
+			if err != nil {
+				errOutput := ReadGoFileOutput{
+					Success: false,
+					Error:   "server configuration error",
+				}
+				jsonBytes, _ := json.MarshalIndent(errOutput, "", "  ")
+				return string(jsonBytes), nil
+			}
+
+			if !strings.HasPrefix(absPath, reviewDir) {
+				errOutput := ReadGoFileOutput{
+					Success: false,
+					Error:   "access denied: can only read files under review_src directory",
+				}
+				jsonBytes, _ := json.MarshalIndent(errOutput, "", "  ")
+				return string(jsonBytes), nil
+			}
+
+			if !strings.HasSuffix(absPath, ".go") {
+				errOutput := ReadGoFileOutput{
+					Success: false,
+					Error:   "only .go files can be read",
+				}
+				jsonBytes, _ := json.MarshalIndent(errOutput, "", "  ")
+				return string(jsonBytes), nil
+			}
+
+			content, err := os.ReadFile(absPath)
 			if err != nil {
 				errOutput := ReadGoFileOutput{
 					Success: false,
@@ -49,13 +91,13 @@ func NewReadGoFileTool() tool.InvokableTool {
 				}
 			}
 
-			output := ReadGoFileOutput{
+			resp := ReadGoFileOutput{
 				Success:  true,
-				FileName: input.FilePath,
+				FileName: filepath.Base(absPath),
 				Content:  contentStr,
 				LineNum:  lineNum,
 			}
-			jsonBytes, _ := json.MarshalIndent(output, "", "  ")
+			jsonBytes, _ := json.MarshalIndent(resp, "", "  ")
 			log.Printf("Read Go file: %s, %d lines", input.FilePath, lineNum)
 			return string(jsonBytes), nil
 		})
