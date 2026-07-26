@@ -1,6 +1,7 @@
 package tools
 
 import (
+	"SuperBizAgent/internal/ai/rerank"
 	"SuperBizAgent/internal/ai/retriever"
 	"context"
 	"encoding/json"
@@ -26,6 +27,11 @@ func NewQueryInternalDocsTool() tool.InvokableTool {
 			resp, err := rr.Retrieve(ctx, input.Query)
 			if err != nil {
 				log.Fatal(err)
+			}
+			// 对检索结果进行重排
+			reranked, err := rerank.Rerank(ctx, input.Query, resp)
+			if err == nil && len(reranked) > 0 {
+				resp = reranked
 			}
 			respBytes, _ := json.Marshal(resp)
 			output = string(respBytes)

@@ -15,7 +15,7 @@ func NewMilvusRetriever(ctx context.Context) (rtr retriever.Retriever, err error
 	if err != nil {
 		return nil, err
 	}
-	eb, err := embedder.DoubaoEmbedding(ctx)
+	eb, err := embedder.DashScopeEmbedding(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -28,7 +28,7 @@ func NewMilvusRetriever(ctx context.Context) (rtr retriever.Retriever, err error
 			"content",
 			"metadata",
 		},
-		TopK:      1,
+		TopK:      20,
 		Embedding: eb,
 	})
 	if err != nil {

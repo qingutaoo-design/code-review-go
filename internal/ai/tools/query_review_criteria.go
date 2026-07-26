@@ -1,6 +1,7 @@
 package tools
 
 import (
+	"SuperBizAgent/internal/ai/rerank"
 	"SuperBizAgent/internal/ai/retriever"
 	"context"
 	"encoding/json"
@@ -15,14 +16,14 @@ type QueryReviewCriteriaInput struct {
 }
 
 type ReviewCriteriaItem struct {
-	Content  string `json:"content"`
+	Content  string                 `json:"content"`
 	Metadata map[string]interface{} `json:"metadata"`
 }
 
 type QueryReviewCriteriaOutput struct {
-	Success  bool                 `json:"success" jsonschema:"description=Whether the query was successful"`
-	Results  []ReviewCriteriaItem `json:"results,omitempty" jsonschema:"description=Relevant review criteria from the knowledge base"`
-	Message  string               `json:"message" jsonschema:"description=Status message"`
+	Success bool                 `json:"success" jsonschema:"description=Whether the query was successful"`
+	Results []ReviewCriteriaItem `json:"results,omitempty" jsonschema:"description=Relevant review criteria from the knowledge base"`
+	Message string               `json:"message" jsonschema:"description=Status message"`
 }
 
 // NewQueryReviewCriteriaTool creates a tool that retrieves code review criteria from RAG knowledge base
@@ -53,6 +54,12 @@ func NewQueryReviewCriteriaTool() tool.InvokableTool {
 				return string(jsonBytes), nil
 			}
 
+			// 对检索结果进行重排
+			reranked, rerankErr := rerank.Rerank(ctx, input.Query, resp)
+			if rerankErr == nil && len(reranked) > 0 {
+				resp = reranked
+			}
+
 			var items []ReviewCriteriaItem
 			for _, doc := range resp {
 				items = append(items, ReviewCriteriaItem{
@@ -61,12 +68,12 @@ func NewQueryReviewCriteriaTool() tool.InvokableTool {
 				})
 			}
 
-			output := QueryReviewCriteriaOutput{
+			respOut := QueryReviewCriteriaOutput{
 				Success: true,
 				Results: items,
 				Message: "Retrieved review criteria successfully",
 			}
-			jsonBytes, _ := json.MarshalIndent(output, "", "  ")
+			jsonBytes, _ := json.MarshalIndent(respOut, "", "  ")
 			log.Printf("Retrieved %d review criteria documents", len(items))
 			return string(jsonBytes), nil
 		})
