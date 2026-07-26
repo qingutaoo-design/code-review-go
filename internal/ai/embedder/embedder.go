@@ -9,12 +9,12 @@ import (
 	"github.com/gogf/gf/v2/frame/g"
 )
 
-func DoubaoEmbedding(ctx context.Context) (eb embedding.Embedder, err error) {
-	model, err := g.Cfg().Get(ctx, "doubao_embedding_model.model")
+func DashScopeEmbedding(ctx context.Context) (eb embedding.Embedder, err error) {
+	model, err := g.Cfg().Get(ctx, "dashscope_embedding_model.model")
 	if err != nil {
 		return nil, err
 	}
-	api_key, err := g.Cfg().Get(ctx, "doubao_embedding_model.api_key")
+	api_key, err := g.Cfg().Get(ctx, "dashscope_embedding_model.api_key")
 	if err != nil {
 		return nil, err
 	}

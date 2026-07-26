@@ -15,7 +15,7 @@ func NewMilvusIndexer(ctx context.Context) (*milvus.Indexer, error) {
 	if err != nil {
 		return nil, err
 	}
-	eb, err := embedder2.DoubaoEmbedding(ctx)
+	eb, err := embedder2.DashScopeEmbedding(ctx)
 	if err != nil {
 		return nil, err
 	}
