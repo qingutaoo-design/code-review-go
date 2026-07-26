@@ -20,7 +20,43 @@ import (
 	"github.com/gogf/gf/v2/os/gfile"
 )
 
-func (c *ControllerV1) FileUpload(ctx context.Context, req *v1.FileUploadReq) (res *v1.FileUploadRes, err error) {
+func (c *ControllerV1) CodeReviewUpload(ctx context.Context, req *v1.CodeReviewUploadReq) (res *v1.CodeReviewUploadRes, err error) {
+	// Reuse the same file upload logic to save .go files
+	r := g.RequestFromCtx(ctx)
+	uploadFile := r.GetUploadFile("file")
+	if uploadFile == nil {
+		return nil, gerror.New("请上传 .go 文件")
+	}
+
+	if !strings.HasSuffix(strings.ToLower(uploadFile.Filename), ".go") {
+		return nil, gerror.New("仅支持 .go 文件")
+	}
+
+	saveDir := filepath.Join(common.FileDir, "review_src")
+	if !gfile.Exists(saveDir) {
+		if err := gfile.Mkdir(saveDir); err != nil {
+			return nil, gerror.Wrapf(err, "创建目录失败")
+		}
+	}
+
+	savePath := filepath.Join(saveDir, uploadFile.Filename)
+	_, err = uploadFile.Save(saveDir, false)
+	if err != nil {
+		return nil, gerror.Wrapf(err, "保存文件失败")
+	}
+
+	fileInfo, err := os.Stat(savePath)
+	if err != nil {
+		return nil, gerror.Wrapf(err, "获取文件信息失败")
+	}
+
+	res = &v1.CodeReviewUploadRes{
+		FileName: uploadFile.Filename,
+		FilePath: savePath,
+		FileSize: fileInfo.Size(),
+	}
+	return res, nil
+}
 	// 从请求中获取上传的文件
 	r := g.RequestFromCtx(ctx)
 	uploadFile := r.GetUploadFile("file")
@@ -28,20 +64,28 @@ func (c *ControllerV1) FileUpload(ctx context.Context, req *v1.FileUploadReq) (r
 		return nil, gerror.New("请上传文件")
 	}
 
+	// 获取文件扩展名
+	ext := strings.ToLower(filepath.Ext(uploadFile.Filename))
+	isCodeReviewFile := ext == ".go"
+
+	// 确定保存目录
+	var saveDir string
+	if isCodeReviewFile {
+		saveDir = filepath.Join(common.FileDir, "review_src")
+	} else {
+		saveDir = common.FileDir
+	}
+
 	// 确保保存目录存在
-	if !gfile.Exists(common.FileDir) {
-		if err := gfile.Mkdir(common.FileDir); err != nil {
-			return nil, gerror.Wrapf(err, "创建目录失败: %s", common.FileDir)
+	if !gfile.Exists(saveDir) {
+		if err := gfile.Mkdir(saveDir); err != nil {
+			return nil, gerror.Wrapf(err, "创建目录失败: %s", saveDir)
 		}
 	}
 
-	// 获取原始文件名
-	newFileName := uploadFile.Filename
-	// 完整的保存路径
-	savePath := filepath.Join(common.FileDir)
-
 	// 保存文件
-	_, err = uploadFile.Save(savePath, false)
+	savePath := filepath.Join(saveDir, uploadFile.Filename)
+	_, err = uploadFile.Save(saveDir, false)
 	if err != nil {
 		return nil, gerror.Wrapf(err, "保存文件失败")
 	}
@@ -53,14 +97,19 @@ func (c *ControllerV1) FileUpload(ctx context.Context, req *v1.FileUploadReq) (r
 	}
 
 	res = &v1.FileUploadRes{
-		FileName: newFileName,
+		FileName: uploadFile.Filename,
 		FilePath: savePath,
 		FileSize: fileInfo.Size(),
 	}
-	err = buildIntoIndex(ctx, common.FileDir+"/"+newFileName)
-	if err != nil {
-		return nil, gerror.Wrapf(err, "构建知识库失败")
+
+	// 非 .go 文件才构建知识库索引
+	if !isCodeReviewFile {
+		err = buildIntoIndex(ctx, savePath)
+		if err != nil {
+			return nil, gerror.Wrapf(err, "构建知识库失败")
+		}
 	}
+
 	return res, nil
 }
 
